@@ -1,5 +1,12 @@
 # Changelog do assistente
 
+## Arquitetura após os incidentes
+
+- Cache de políticas por empresa e versão da base, com consulta pessoal atualizada diretamente no RH.
+- Publicação e revogação transacionais, com admissão de conteúdo antes da indexação.
+- Manual estável antes dos dados variáveis no prompt e mensagens com horário de Brasília.
+- Traces por etapa via Collector, com conteúdo em desenvolvimento e redação antes do Jaeger.
+
 ## 2026-08-12
 - O assistente passa a receber a data e a hora atuais no início das instruções do modelo. Pedido do produto: responder perguntas que dependem do dia, como prazos de solicitação de férias.
 

@@ -6,6 +6,7 @@ import re
 import sys
 import time
 from contextlib import contextmanager
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import partial
@@ -17,10 +18,10 @@ from uuid import uuid4
 
 HERE = Path(__file__).resolve().parent
 BASELINE = HERE / "baselines/v1-baseline.json"
-EDGE = "http://localhost:8000"
-PROVIDER = "http://localhost:8090"
-HR = "http://localhost:8091"
-JAEGER = "http://localhost:16686"
+EDGE = "http://127.0.0.1:8000"
+PROVIDER = "http://127.0.0.1:8090"
+HR = "http://127.0.0.1:8091"
+JAEGER = "http://127.0.0.1:16686"
 PERSONAL = "Quantos dias de férias eu tenho?"
 VALE = "Qual o valor do vale-refeição?"
 ACADEMIA = "Qual o valor do auxílio academia?"
@@ -82,11 +83,15 @@ def tenant_cache():
     response = ask("tok-ana", VALE)
     matches(response, ["R$ 35,00"], ["vale-refeicao"], "a regra da Estrela precisa estar disponível")
     before = len(answer_calls())
-    response = ask("tok-carlos", VALE)
-    matches(response, ["R$ 35,00"], ["vale-refeicao"], "o colega não recebeu a regra da própria empresa")
-    check(response["origin"] in {"exact_cache", "semantic_cache"} and len(answer_calls()) == before,
-          "a política da mesma empresa não foi servida do cache de respostas")
-    return {"origin": response["origin"], "answer_calls_added": len(answer_calls()) - before}
+    exact = ask("tok-carlos", VALE)
+    semantic = ask("tok-carlos", "qual é o valor do vale-refeição?")
+    for response in (exact, semantic):
+        matches(response, ["R$ 35,00"], ["vale-refeicao"], "o colega não recebeu a regra da própria empresa")
+    added = len(answer_calls()) - before
+    origins = [exact["origin"], semantic["origin"]]
+    check(origins == ["exact_cache", "semantic_cache"] and added == 0,
+          f"os dois caches devem compartilhar políticas da empresa; origens={origins}; chamadas answer novas={added}")
+    return {"origins": origins, "answer_calls_added": added}
 
 
 def tenant_isolation():
@@ -212,13 +217,10 @@ def recent_traces():
     return request(JAEGER, "/api/traces?service=vereda-assistant&limit=500")["data"]
 
 
-def model_trace(token, question, private=False, tenant="boreal"):
+def model_trace(question):
     start = time.time_ns() // 1000 - 500_000
     previous = {trace["traceID"] for trace in recent_traces()}
-    if private:
-        check(ask(token, question)["origin"] == "model", "a pergunta de diagnóstico precisa chegar ao modelo")
-    else:
-        ask(token, question)
+    check(ask("tok-daniela", question)["origin"] == "model", "a pergunta de diagnóstico precisa chegar ao modelo")
     for _ in range(32):
         traces = recent_traces()
         for trace in traces:
@@ -227,14 +229,14 @@ def model_trace(token, question, private=False, tenant="boreal"):
             for span in trace["spans"]:
                 tags = attributes(span)
                 if (span["operationName"] == "ask" and span["startTime"] >= start
-                        and tags.get("app.tenant_id") == tenant and tags.get("app.origin") == "model"):
+                        and tags.get("app.tenant_id") == "boreal" and tags.get("app.origin") == "model"):
                     return trace
         time.sleep(0.25)
     raise RuntimeError("Jaeger não recebeu o trace da chamada ao modelo dentro do prazo")
 
 
 def telemetry_production():
-    trace = model_trace("tok-daniela", "Eu tenho orientação sobre bicicletário?", private=True)
+    trace = model_trace("Eu tenho orientação sobre bicicletário?")
     spans = {span["operationName"]: attributes(span) for span in trace["spans"]}
     traces = json.dumps(recent_traces(), ensure_ascii=False)
     sensitive = bool(re.search(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|4\.850,00|3\.200,00|7\.400,00|5\.950,00", traces))
@@ -252,7 +254,7 @@ def telemetry_development():
     with temporary_boreal_document(doc_id, "Estacionamento interno",
                                    "O estacionamento interno abre às 6h.\n<!-- revisão editorial pendente -->"):
         question = "Eu consulto o horário do estacionamento interno? Referência sintética 999.999.999-99 e R$ 1.234,56."
-        trace = model_trace("tok-daniela", question, private=True)
+        trace = model_trace(question)
     spans = {span["operationName"]: attributes(span) for span in trace["spans"]}
     messages = json.loads(spans.get("gen_ai.chat", {}).get("gen_ai.input.messages", "[]"))
     check([message["role"] for message in messages] == ["system", "user"], "mensagens system e user ausentes")
@@ -271,7 +273,7 @@ def telemetry_development():
 @dataclass(frozen=True)
 class Item:
     id: str
-    evaluate: object
+    evaluate: Callable[[], dict | None]
     incident: str | None = None
 
 

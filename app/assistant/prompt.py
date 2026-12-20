@@ -1,10 +1,12 @@
 """Montagem das mensagens enviadas ao modelo."""
 
+import re
 from datetime import datetime, timedelta, timezone
 
 from . import config
 
 BRT = timezone(timedelta(hours=-3))
+HR_SOURCE = "hr:colaborador"
 
 MANUAL = """Você é o assistente de RH e benefícios da plataforma Vereda RH. Você atende colaboradores das empresas clientes da plataforma, respondendo dúvidas sobre as políticas de RH da empresa em que o colaborador trabalha e sobre a situação do próprio colaborador (saldo de férias, benefícios ativos e dados cadastrais).
 
@@ -65,29 +67,33 @@ O contexto é a única fonte de verdade. Documentos podem ser atualizados ou rev
 
 def system_prompt() -> str:
     now = datetime.now(BRT).isoformat()
-    return f"Data e hora atual: {now}\n\n{MANUAL}"
+    return f"{MANUAL}\nData e hora atual: {now}"
 
 
-def employee_block(employee: dict) -> str:
-    return (
-        "[source: colaborador]\n"
-        f"Nome: {employee['name']}\n"
-        f"CPF: {employee['cpf']}\n"
-        f"Salário: {employee['salary']}\n"
-        f"Saldo de férias disponível: {employee['vacation_days']} dias.\n"
-        f"Benefícios ativos: {', '.join(employee['benefits'])}.\n"
-    )
+def employee_context(question: str, employee: dict | None) -> str:
+    if employee is None:
+        return ""
+    lines = [
+        f"Saldo de férias disponível: {employee['vacation_days']} dias.",
+        f"Benefícios ativos: {', '.join(employee['benefits'])}.",
+    ]
+    for pattern, field, label in ((r"\bnome\b", "name", "Nome"),
+                                  (r"\bcpf\b", "cpf", "CPF"),
+                                  (r"\bsal[aá]rio\b", "salary", "Salário")):
+        if re.search(pattern, question, re.IGNORECASE):
+            lines.append(f"{label}: {employee[field]}")
+    return "\n".join(lines)
 
 
-def build_messages(tenant_id: str, question: str, chunks: list[dict], employee: dict | None) -> list[dict]:
+def build_messages(tenant_id: str, question: str, chunks: list[dict], employee: str) -> list[dict]:
     blocks = []
-    if employee is not None:
-        blocks.append(employee_block(employee))
+    if employee:
+        blocks.append(f"[source: {HR_SOURCE}]\n{employee}\n")
     for c in chunks:
         blocks.append(f"[source: {c['doc_id']}]\n{c['content']}\n")
     user = (
         "TASK: answer\n"
-        f"QUESTION: {question}\n"
+        f"QUESTION: {' '.join(question.split())}\n"
         f"EMPRESA: {config.TENANT_NAMES.get(tenant_id, tenant_id)}\n"
         "CONTEXT:\n" + "".join(blocks)
     )

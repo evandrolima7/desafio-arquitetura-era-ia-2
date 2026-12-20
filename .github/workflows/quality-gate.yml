@@ -1,0 +1,40 @@
+name: Gate de qualidade
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Subir em production
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait --wait-timeout 180
+      - name: Comparar com a baseline
+        run: python evals/run.py gate
+      - name: Verificar captura e redação em development
+        env:
+          APP_ENV: development
+        run: |
+          docker compose up -d --wait --wait-timeout 120 app edge
+          python evals/run.py development
+      - name: Publicar relatórios
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: avaliacoes
+          path: evals/reports/*.json
+      - name: Coletar diagnóstico
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Limpar ambiente
+        if: always()
+        run: docker compose down -v

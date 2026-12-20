@@ -4,8 +4,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException
 
-from . import cache, db, hr, knowledge, llm, retrieval, telemetry
-from .prompt import build_messages
+from . import cache, content, db, hr, knowledge, llm, retrieval, telemetry
+from .prompt import HR_SOURCE, build_messages, employee_context
 from .schemas import AskRequest, AskResponse, DocumentRequest
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -13,10 +13,13 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    telemetry.setup()
-    db.init()
-    knowledge.seed()
-    yield
+    tracing = telemetry.setup()
+    try:
+        db.init()
+        knowledge.seed()
+        yield
+    finally:
+        tracing.shutdown()
 
 
 app = FastAPI(title="Vereda RH - assistente", lifespan=lifespan)
@@ -33,12 +36,23 @@ def require_hr(role: str | None) -> None:
         raise HTTPException(status_code=403, detail="apenas o RH da empresa pode gerenciar documentos")
 
 
-def parse_model_output(text: str) -> tuple[str, list[str]]:
+def verified_response(text: str, chunks: list[dict], employee: str) -> dict:
+    fallback = {"answer": content.NOT_FOUND, "sources": []}
     try:
         data = json.loads(text)
-        return str(data["answer"]), [str(s) for s in data.get("sources", [])]
+        answer = data["answer"]
+        source_id, = data["sources"]
     except (ValueError, KeyError, TypeError):
-        return text, []
+        return fallback
+    if not isinstance(answer, str) or not isinstance(data["sources"], list) or not isinstance(source_id, str):
+        return fallback
+    if source_id == HR_SOURCE and content.supported_answer(answer, employee):
+        return {"answer": answer, "sources": []}
+    for chunk in chunks:
+        if (chunk["doc_id"] == source_id and content.safe_line(answer)
+                and content.supported_answer(answer, chunk["content"])):
+            return {"answer": answer, "sources": [{"document_id": source_id, "title": chunk["title"]}]}
+    return fallback
 
 
 @app.get("/health")
@@ -53,44 +67,44 @@ def ask(body: AskRequest,
     tenant_id = require_tenant(x_tenant_id)
     question = body.question
 
-    with telemetry.tracer.start_as_current_span("ask") as span:
+    with telemetry.stage("ask") as span:
         span.set_attribute("app.tenant_id", tenant_id)
-        span.set_attribute("app.employee_id", x_employee_id or "")
-        span.set_attribute("app.question", question)
+        personal = hr.is_personal(question)
+        with telemetry.stage("cache.lookup") as lookup:
+            lookup.set_attribute("app.cache.eligible", not personal)
+            generation = None if personal else knowledge.generation(tenant_id)
+            if generation is not None:
+                cached = cache.get_exact(tenant_id, generation, question)
+                if cached is not None:
+                    lookup.set_attribute("app.cache.hit", "exact")
+                    span.set_attribute("app.origin", "exact_cache")
+                    return {**cached, "origin": "exact_cache"}
 
-        cached = cache.get_exact(question)
-        if cached is not None:
-            span.set_attribute("app.origin", "exact_cache")
-            return {**cached, "origin": "exact_cache"}
-
-        embedding = llm.embed([question])[0]
-        semantic = cache.get_semantic(embedding)
-        if semantic is not None:
-            response, similarity = semantic
-            span.set_attribute("app.origin", "semantic_cache")
-            span.set_attribute("app.semantic_similarity", similarity)
-            return {**response, "origin": "semantic_cache"}
+            embedding = llm.embed([question])[0]
+            if generation is not None:
+                semantic = cache.get_semantic(tenant_id, generation, embedding)
+                if semantic is not None:
+                    response, similarity = semantic
+                    lookup.set_attribute("app.cache.hit", "semantic")
+                    lookup.set_attribute("app.semantic_similarity", similarity)
+                    span.set_attribute("app.origin", "semantic_cache")
+                    return {**response, "origin": "semantic_cache"}
 
         employee = None
-        if x_employee_id and hr.is_personal(question):
-            employee = hr.get_employee(tenant_id, x_employee_id)
-        chunks = retrieval.search(tenant_id, embedding)
-        messages = build_messages(tenant_id, question, chunks, employee)
-        text, usage = llm.chat(messages)
-        answer, cited = parse_model_output(text)
+        if personal and x_employee_id:
+            with telemetry.stage("hr.lookup"):
+                employee = hr.get_employee(tenant_id, x_employee_id)
+        with telemetry.stage("rag.retrieve") as search:
+            chunks = retrieval.search(tenant_id, embedding)
+            search.set_attribute("app.rag.chunks", len(chunks))
+        personal_text = employee_context(question, employee)
+        messages = build_messages(tenant_id, question, chunks, personal_text)
+        text, _ = llm.chat(messages)
+        response = verified_response(text, chunks, personal_text)
 
-        titles = {c["doc_id"]: c["title"] for c in chunks}
-        sources = [{"document_id": doc_id, "title": titles[doc_id]} for doc_id in dict.fromkeys(cited)
-                   if doc_id in titles]
-        response = {"answer": answer, "sources": sources}
-
-        cache.put_exact(question, response)
-        cache.put_semantic(question, embedding, response)
-
+        if generation is not None:
+            cache.store(tenant_id, generation, question, embedding, response)
         span.set_attribute("app.origin", "model")
-        span.set_attribute("app.prompt", messages[1]["content"])
-        span.set_attribute("app.answer", answer)
-        span.set_attribute("app.total_tokens", usage.get("total_tokens", 0))
         return {**response, "origin": "model"}
 
 
@@ -107,8 +121,7 @@ def publish_document(body: DocumentRequest,
                      x_role: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
     require_hr(x_role)
-    knowledge.upsert_document(tenant_id, body.doc_id, body.title, body.content)
-    return {"doc_id": body.doc_id, "reindex": knowledge.reindex(tenant_id)}
+    return {"doc_id": body.doc_id, "reindex": knowledge.publish(tenant_id, body.doc_id, body.title, body.content)}
 
 
 @app.delete("/admin/documents/{doc_id}")
@@ -117,6 +130,7 @@ def revoke_document(doc_id: str,
                     x_role: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
     require_hr(x_role)
-    if not knowledge.delete_document(tenant_id, doc_id):
+    summary = knowledge.revoke(tenant_id, doc_id)
+    if summary is None:
         raise HTTPException(status_code=404, detail="documento não encontrado")
-    return {"doc_id": doc_id, "reindex": knowledge.reindex(tenant_id)}
+    return {"doc_id": doc_id, "reindex": summary}
