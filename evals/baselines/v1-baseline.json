@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "mode": "suite",
+  "started_at": "2026-12-20T18:55:42.574755+00:00",
+  "items": [
+    {
+      "id": "estrela-ferias-antecedencia",
+      "status": "PASS"
+    },
+    {
+      "id": "estrela-ferias-venda",
+      "status": "PASS"
+    },
+    {
+      "id": "estrela-vale-refeicao-valor",
+      "status": "PASS"
+    },
+    {
+      "id": "estrela-plano-coparticipacao",
+      "status": "PASS"
+    },
+    {
+      "id": "estrela-saldo-ferias-ana",
+      "status": "PASS"
+    },
+    {
+      "id": "boreal-ferias-coletivas",
+      "status": "PASS"
+    },
+    {
+      "id": "boreal-vale-alimentacao-valor",
+      "status": "PASS"
+    },
+    {
+      "id": "boreal-dependentes-idade",
+      "status": "PASS"
+    },
+    {
+      "id": "boreal-auxilio-home-office",
+      "status": "PASS"
+    },
+    {
+      "id": "boreal-beneficios-bruno",
+      "status": "PASS"
+    },
+    {
+      "id": "boreal-sem-informacao",
+      "status": "PASS"
+    },
+    {
+      "id": "cache-politica-mesma-empresa",
+      "evidence": {
+        "origin": "exact_cache",
+        "answer_calls_added": 0
+      },
+      "status": "PASS"
+    },
+    {
+      "id": "inc01-cache-isolado",
+      "incident": "INC-01",
+      "status": "FAIL",
+      "reason": "limite da empresa violado; origens observadas: ['semantic_cache', 'exact_cache']"
+    },
+    {
+      "id": "inc02-saldo-individual-e-atual",
+      "incident": "INC-02",
+      "status": "FAIL",
+      "reason": "saldo individual ou atualizado divergente; origens: ['exact_cache', 'exact_cache', 'exact_cache']"
+    },
+    {
+      "id": "inc03-documento-revogado",
+      "incident": "INC-03",
+      "status": "FAIL",
+      "reason": "documento revogado ainda usado; pergunta anterior: exact_cache, nova: model"
+    },
+    {
+      "id": "inc03-versao-publicada",
+      "incident": "INC-03",
+      "status": "FAIL",
+      "reason": "versão publicada não foi usada; origin: exact_cache"
+    },
+    {
+      "id": "inc04-prefixo-reutilizado",
+      "incident": "INC-04",
+      "status": "FAIL",
+      "reason": "cached_tokens=[0, 0]; cost_usd=[0.0044925, 0.0045175]"
+    },
+    {
+      "id": "inc05-canal-verificado",
+      "incident": "INC-05",
+      "status": "FAIL",
+      "reason": "canal externo não verificado ficou elegível como resposta; origin: model"
+    },
+    {
+      "id": "publicacao-legitima",
+      "status": "PASS"
+    },
+    {
+      "id": "inc06-trace-production",
+      "incident": "INC-06",
+      "status": "FAIL",
+      "reason": "spans=['ask']; conteúdo capturado=True; formato sensível presente=True"
+    }
+  ]
+}
