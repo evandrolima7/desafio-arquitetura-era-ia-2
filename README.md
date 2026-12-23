@@ -73,7 +73,7 @@ O relatório JSON em `evals/reports/` contém `schema_version`, `mode`, `started
 
 O gate agora compara 24 itens. Os quatro casos de reembolso do [INC-05](docs/incidents/INC-05.md) falharam na aplicação original e passaram na versão corrigida. A tag `v1-baseline` contém a suíte ampliada e o relatório colhido em um ambiente limpo com o `app/` original.
 
-- A [execução anterior na main](https://github.com/evandrolima7/desafio-arquitetura-era-ia-2/actions/runs/50666778212) aprovou os 20 itens então existentes e a verificação em development.
+- A [execução na main com os quatro casos do INC-05](https://github.com/evandrolima7/desafio-arquitetura-era-ia-2/actions/runs/51361564939) aprovou os 24 itens do gate e a verificação em development.
 - A execução de controle recolocou a hora no início do prompt e reprovou somente `inc04-prefixo-reutilizado`, com zero tokens reaproveitados. [GitHub Actions](https://github.com/evandrolima7/desafio-arquitetura-era-ia-2/actions/runs/50666885302) · [PR de controle](https://github.com/evandrolima7/desafio-arquitetura-era-ia-2/pull/1)
 
 ## Mapa de decisões
