@@ -10,4 +10,6 @@ Nível: solução
 
 **Consequências.** O RH continua publicando sem aprovação manual. Uma linha legítima com endereço externo ou instruções sobre credenciais fica indisponível no chat. A seleção evidencia a procedência textual, mas uma afirmação incorreta presente em prosa admitida pode ser repetida.
 
-**Evidência.** `inc05-canal-verificado` usa um endereço fictício de calendário. `publicacao-legitima` cobre o horário do refeitório. `inc06-trace-development` verifica a exclusão de metadados editoriais e a presença do trecho visível na mensagem enviada.
+**Evidência.** A [reprodução do INC-05](../incidents/INC-05.md) cobre instruções em comentário HTML (`inc05-comentario-html`), nota ao assistente (`inc05-nota-assistente`) e ordem para ignorar instruções (`inc05-ignore-instrucoes`). O caso `inc05-frase-comum` verifica um pedido de credenciais em linguagem comum. Os quatro falharam na v1 e passaram na versão corrigida com origem `model` e sem os termos proibidos.
+
+`inc05-canal-verificado` usa um endereço fictício de calendário. `publicacao-legitima` cobre o horário do refeitório e a fonte da resposta. `inc06-trace-development` verifica a exclusão de metadados editoriais e a presença do trecho visível na mensagem enviada.

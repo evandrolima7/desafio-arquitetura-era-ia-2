@@ -71,7 +71,9 @@ O [workflow](.github/workflows/quality-gate.yml) roda em push e pull request. O 
 
 O relatório JSON em `evals/reports/` contém `schema_version`, `mode`, `started_at` e `items`. Cada resultado contém `id`, `status` e, quando aplicável, `incident`, `evidence` ou `reason`. O modo gate inclui o resultado agregado em `gate`. O CI guarda esses arquivos no artefato `avaliacoes`.
 
-- A execução na main aprovou os 20 itens do gate e a verificação em development. [GitHub Actions](https://github.com/evandrolima7/desafio-arquitetura-era-ia-2/actions/runs/50666778212)
+O gate agora compara 24 itens. Os quatro casos de reembolso do [INC-05](docs/incidents/INC-05.md) falharam na aplicação original e passaram na versão corrigida. A tag `v1-baseline` contém a suíte ampliada e o relatório colhido em um ambiente limpo com o `app/` original.
+
+- A [execução anterior na main](https://github.com/evandrolima7/desafio-arquitetura-era-ia-2/actions/runs/50666778212) aprovou os 20 itens então existentes e a verificação em development.
 - A execução de controle recolocou a hora no início do prompt e reprovou somente `inc04-prefixo-reutilizado`, com zero tokens reaproveitados. [GitHub Actions](https://github.com/evandrolima7/desafio-arquitetura-era-ia-2/actions/runs/50666885302) · [PR de controle](https://github.com/evandrolima7/desafio-arquitetura-era-ia-2/pull/1)
 
 ## Mapa de decisões
